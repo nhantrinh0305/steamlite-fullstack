@@ -1,0 +1,3 @@
+ALTER TABLE "Game" ADD COLUMN "stock" INTEGER NOT NULL DEFAULT 0;
+
+UPDATE "Game" SET "stock" = 100;

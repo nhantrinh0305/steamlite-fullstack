@@ -832,6 +832,11 @@ textarea {
   font-weight: 800;
 }
 
+.stock-out {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
 .meta-row {
   flex-wrap: wrap;
   color: #cbd5e1;

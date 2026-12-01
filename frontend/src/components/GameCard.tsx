@@ -26,7 +26,14 @@ export const GameCard = ({
 }: GameCardProps) => {
   const [imageFailed, setImageFailed] = useState(false);
   const canBuy = currentUser?.role === "CUSTOMER" || currentUser?.role === "DEVELOPER";
-  const addToCartLabel = hasFullAccess ? "Full access" : isOwned ? "Owned" : "Add to cart";
+  const isOutOfStock = game.stock < 1;
+  const addToCartLabel = hasFullAccess
+    ? "Full access"
+    : isOwned
+    ? "Owned"
+    : isOutOfStock
+    ? "Out of stock"
+    : "Add to cart";
   const wishlistLabel = hasFullAccess
     ? "Full access"
     : isOwned
@@ -79,6 +86,9 @@ export const GameCard = ({
 
         <div className="meta-row">
           <span>Release: {new Date(game.releaseDate).toLocaleDateString()}</span>
+          <span className={isOutOfStock ? "stock-out" : ""}>
+            {isOutOfStock ? "Out of stock" : `Stock: ${game.stock}`}
+          </span>
           <span>
             Rating: <StarRating rating={game.averageRating || 0} size="small" />
           </span>
@@ -93,7 +103,7 @@ export const GameCard = ({
           {canBuy && (
             <button
               className="button button-primary"
-              disabled={busy || hasFullAccess || isOwned}
+              disabled={busy || hasFullAccess || isOwned || isOutOfStock}
               onClick={() => onAddToCart(game.id)}
             >
               {addToCartLabel}

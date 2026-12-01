@@ -270,6 +270,7 @@ export const AdminDashboardPage = () => {
               onSubmit={submitGame}
               onCancel={() => setSelectedGame(null)}
               showDiscountField
+              showStockField
             />
 
             <div className="panel">
@@ -286,6 +287,7 @@ export const AdminDashboardPage = () => {
                       <th>Genre</th>
                       <th>Developer</th>
                       <th>Price</th>
+                      <th>Stock</th>
                       <th>Discount</th>
                       <th>Release</th>
                       <th></th>
@@ -307,6 +309,7 @@ export const AdminDashboardPage = () => {
                             `$${game.price.toFixed(2)}`
                           )}
                         </td>
+                        <td>{game.stock === 0 ? "Out of stock" : game.stock}</td>
                         <td>{game.discountPercent ? `${game.discountPercent}%` : "-"}</td>
                         <td>{new Date(game.releaseDate).toLocaleDateString()}</td>
                         <td className="actions-inline">

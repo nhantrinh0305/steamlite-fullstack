@@ -78,6 +78,10 @@ cartRouter.post(
       throw new AppError(404, "Game not found.");
     }
 
+    if (access.game.stock < 1) {
+      throw new AppError(409, "This game is out of stock.");
+    }
+
     if (access.hasLibraryOwnership) {
       throw new AppError(409, "You already own this game.");
     }

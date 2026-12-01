@@ -10,7 +10,9 @@ This project translates the report's main use cases into a runnable system with 
 - Add games to cart
 - Purchase / checkout flow
 - Wishlist management
-- Admin dashboard to manage games and users
+- Admin dashboard to manage games, stock, and users
+- Stock-aware checkout: purchases reduce inventory and out-of-stock games are marked in the store
+- [Class diagram](./docs/class-diagram.md)
 
 ## Tech stack
 
@@ -52,6 +54,7 @@ steamlite-fullstack/
 │       ├── context/
 │       └── pages/
 └── docs/
+    ├── class-diagram.md
     └── report-traceability.md
 ```
 
@@ -105,6 +108,7 @@ After running the seed:
 - `POST /api/games` (Admin)
 - `PATCH /api/games/:id` (Admin)
 - `DELETE /api/games/:id` (Admin)
+- Admin game create/update requests accept a non-negative integer `stock`; checkout decrements it atomically.
 
 ### Cart
 - `GET /api/cart`

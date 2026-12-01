@@ -906,6 +906,7 @@ async function main() {
         title: seed.title,
         description: seed.description,
         price: seed.price,
+        stock: 100,
         discountPercent: seed.discountPercent || 0,
         genre: seed.genre,
         coverImageUrl: seed.coverImageUrl,

@@ -48,6 +48,18 @@ const getOwnedGameForDeveloper = async (gameId: number, userId: number) => {
   return { developerProfile, game };
 };
 
+const parseStock = (value: unknown): number | null => {
+  if (
+    (typeof value !== "number" && typeof value !== "string") ||
+    (typeof value === "string" && value.trim() === "")
+  ) {
+    return null;
+  }
+
+  const stock = Number(value);
+  return Number.isSafeInteger(stock) && stock >= 0 ? stock : null;
+};
+
 gameRouter.get(
   "/mine",
   requireAuth,
@@ -105,6 +117,10 @@ gameRouter.patch(
 
     if (discountPercent !== undefined) {
       throw new AppError(403, "Only admins can manage discounts.");
+    }
+
+    if (req.body.stock !== undefined) {
+      throw new AppError(403, "Only admins can manage game stock.");
     }
 
     const updatedGame = await prisma.game.update({
@@ -257,10 +273,11 @@ gameRouter.post(
   requireAuth,
   requireRole(["ADMIN", "DEVELOPER"]),
   asyncHandler(async (req, res) => {
-    const { title, description, price, releaseDate, developerId, discountPercent } = req.body;
+    const { title, description, price, releaseDate, developerId, discountPercent, stock } = req.body;
     const parsedPrice = parseGamePrice(price);
     const parsedReleaseDate = parseGameReleaseDate(releaseDate);
     const parsedDiscountPercent = parseDiscountPercent(discountPercent);
+    const parsedStock = stock !== undefined ? parseStock(stock) : undefined;
     const normalizedTitle = String(title || "").trim();
     const normalizedDescription = String(description || "").trim();
 
@@ -270,6 +287,14 @@ gameRouter.post(
 
     if (discountPercent !== undefined && parsedDiscountPercent === null) {
       throw new AppError(400, "Discount percent must be a number between 0 and 90.");
+    }
+
+    if (stock !== undefined && parsedStock === null) {
+      throw new AppError(400, "Stock must be a non-negative integer.");
+    }
+
+    if (req.user!.role === "DEVELOPER" && stock !== undefined) {
+      throw new AppError(403, "Only admins can manage game stock.");
     }
 
     let assignedDeveloperId: number | null = null;
@@ -311,6 +336,7 @@ gameRouter.post(
         title: normalizedTitle,
         description: normalizedDescription,
         price: parsedPrice,
+        stock: req.user!.role === "ADMIN" ? parsedStock ?? 0 : 0,
         discountPercent: req.user!.role === "ADMIN" ? parsedDiscountPercent || 0 : 0,
         genre: parseOptionalText(req.body.genre),
         coverImageUrl: parseOptionalText(req.body.coverImageUrl),
@@ -346,11 +372,12 @@ gameRouter.patch(
       throw new AppError(404, "Game not found.");
     }
 
-    const { title, description, price, releaseDate, developerId, discountPercent } = req.body;
+    const { title, description, price, releaseDate, developerId, discountPercent, stock } = req.body;
     const parsedPrice = price !== undefined ? parseGamePrice(price) : undefined;
     const parsedReleaseDate = releaseDate !== undefined ? parseGameReleaseDate(releaseDate) : undefined;
     const parsedDeveloperId = parseOptionalDeveloperId(developerId);
     const parsedDiscountPercent = parseDiscountPercent(discountPercent);
+    const parsedStock = stock !== undefined ? parseStock(stock) : undefined;
 
     if (price !== undefined && parsedPrice === null) {
       throw new AppError(400, "Price must be a valid non-negative number.");
@@ -366,6 +393,10 @@ gameRouter.patch(
 
     if (discountPercent !== undefined && parsedDiscountPercent === null) {
       throw new AppError(400, "Discount percent must be a number between 0 and 90.");
+    }
+
+    if (stock !== undefined && parsedStock === null) {
+      throw new AppError(400, "Stock must be a non-negative integer.");
     }
 
     if (parsedDeveloperId !== null) {
@@ -384,6 +415,7 @@ gameRouter.patch(
         title: title !== undefined ? String(title).trim() : undefined,
         description: description !== undefined ? String(description).trim() : undefined,
         price: parsedPrice,
+        stock: parsedStock,
         discountPercent: discountPercent !== undefined ? parsedDiscountPercent || 0 : undefined,
         genre: parseOptionalText(req.body.genre),
         coverImageUrl: parseOptionalText(req.body.coverImageUrl),

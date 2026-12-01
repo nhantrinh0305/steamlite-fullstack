@@ -9,12 +9,14 @@ type AdminGameFormProps = {
   heading?: string;
   showDeveloperField?: boolean;
   showDiscountField?: boolean;
+  showStockField?: boolean;
 };
 
 const emptyForm: GamePayload = {
   title: "",
   description: "",
   price: 0,
+  stock: 0,
   discountPercent: 0,
   genre: "",
   coverImageUrl: "",
@@ -30,6 +32,7 @@ export const AdminGameForm = ({
   heading,
   showDeveloperField = true,
   showDiscountField = true,
+  showStockField = false,
 }: AdminGameFormProps) => {
   const [form, setForm] = useState<any>(emptyForm);
   const [submitting, setSubmitting] = useState(false);
@@ -41,6 +44,7 @@ export const AdminGameForm = ({
         title: selectedGame.title,
         description: selectedGame.description,
         price: selectedGame.price,
+        stock: selectedGame.stock,
         discountPercent: selectedGame.discountPercent || 0,
         genre: selectedGame.genre || "",
         coverImageUrl: selectedGame.coverImageUrl || "",
@@ -83,12 +87,16 @@ export const AdminGameForm = ({
       ...form,
       coverImageUrl: (form.coverImageUrl || "").trim(),
       price: Number(form.price) || 0,
+      stock: Number(form.stock) || 0,
       discountPercent: Number(form.discountPercent) || 0,
     };
 
     // Hidden discounts must be omitted: developer endpoints reject even a zero value.
     if (!showDiscountField) {
       delete finalPayload.discountPercent;
+    }
+    if (!showStockField) {
+      delete finalPayload.stock;
     }
 
     try {
@@ -211,6 +219,19 @@ export const AdminGameForm = ({
                     value={form.discountPercent}
                     onChange={(event) => handleChange("discountPercent", event.target.value)}
                     placeholder="0"
+                  />
+                </div>
+              )}
+              {showStockField && (
+                <div className="field-block">
+                  <label>Stock quantity</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={form.stock}
+                    onChange={(event) => handleChange("stock", event.target.value)}
+                    required
                   />
                 </div>
               )}
