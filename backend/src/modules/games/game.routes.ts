@@ -432,6 +432,50 @@ gameRouter.patch(
   })
 );
 
+// Admin: set the remaining stock quantity of a single game.
+// When stock reaches 0 the store shows the game as "Out of stock".
+gameRouter.patch(
+  "/:id/stock",
+  requireAuth,
+  requireRole(["ADMIN"]),
+  asyncHandler(async (req, res) => {
+    const gameId = Number(req.params.id);
+
+    if (!Number.isSafeInteger(gameId) || gameId < 1) {
+      throw new AppError(400, "Invalid game id.");
+    }
+
+    const parsedStock = parseStock(req.body?.stock);
+
+    if (parsedStock === null) {
+      throw new AppError(400, "Stock must be a non-negative integer.");
+    }
+
+    const existingGame = await prisma.game.findUnique({
+      where: { id: gameId },
+      select: { id: true },
+    });
+
+    if (!existingGame) {
+      throw new AppError(404, "Game not found.");
+    }
+
+    const game = await prisma.game.update({
+      where: { id: gameId },
+      data: { stock: parsedStock },
+      include: gameWithRelationsInclude,
+    });
+
+    res.json({
+      message:
+        parsedStock === 0
+          ? `${game.title} is now out of stock.`
+          : `Stock for ${game.title} updated to ${parsedStock}.`,
+      game: serializeGame(game),
+    });
+  })
+);
+
 gameRouter.delete(
   "/:id",
   requireAuth,

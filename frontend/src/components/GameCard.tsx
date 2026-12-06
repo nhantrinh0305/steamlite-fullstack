@@ -49,7 +49,9 @@ export const GameCard = ({
   }, [game.coverImageUrl, game.id]);
 
   return (
-    <article className="game-card">
+    <article className={isOutOfStock ? "game-card game-card-sold-out" : "game-card"}>
+      <div className="game-banner-wrap">
+      {isOutOfStock && <span className="sold-out-badge">Out of stock</span>}
       <Link
         to={`/games/${game.id}`}
         className={game.coverImageUrl && !imageFailed ? "game-banner game-banner-image" : "game-banner"}
@@ -67,6 +69,7 @@ export const GameCard = ({
           <span>{game.title.slice(0, 2).toUpperCase()}</span>
         )}
       </Link>
+      </div>
 
       <div className="game-card-body">
         <div className="game-card-top">
