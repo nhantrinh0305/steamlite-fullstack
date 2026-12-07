@@ -112,6 +112,7 @@ export const GameDetailsPage = () => {
     [game, user?.id]
   );
   const canBuy = user?.role === "CUSTOMER" || user?.role === "DEVELOPER";
+  const isOutOfStock = (game?.stock ?? 0) < 1;
   const displayPrice = game?.finalPrice ?? game?.price ?? 0;
   const basePrice = game?.basePrice ?? game?.price ?? 0;
 
@@ -265,10 +266,16 @@ export const GameDetailsPage = () => {
             {canBuy && (
               <button
                 className="button button-primary"
-                disabled={busy !== null || isOwned || hasFullAccess}
+                disabled={busy !== null || isOwned || hasFullAccess || isOutOfStock}
                 onClick={handleAddToCart}
               >
-                {hasFullAccess ? "Full access" : isOwned ? "Owned" : "Add to cart"}
+                {hasFullAccess
+                  ? "Full access"
+                  : isOwned
+                  ? "Owned"
+                  : isOutOfStock
+                  ? "Out of stock"
+                  : "Add to cart"}
               </button>
             )}
             {canBuy && !isOwned && !hasFullAccess && (
@@ -288,6 +295,7 @@ export const GameDetailsPage = () => {
               You already have full access to this game through your current role.
             </div>
           )}
+          {isOutOfStock && <div className="status-banner stock-out">Out of stock</div>}
           {!user && (
             <div className="status-banner">
               <Link to="/auth">Log in</Link> to add this game to your wishlist, cart, or review it later.

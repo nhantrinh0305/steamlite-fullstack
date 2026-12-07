@@ -14,6 +14,8 @@ import { StarRating } from "../components/StarRating";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
+const LOW_STOCK_THRESHOLD = 5;
+
 export const AdminDashboardPage = () => {
   const { user: currentUser } = useAuth();
   const [activeSection, setActiveSection] = useState<"catalog" | "moderation" | "analytics">(
@@ -25,6 +27,8 @@ export const AdminDashboardPage = () => {
   const [games, setGames] = useState<Game[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
+  const [stockDrafts, setStockDrafts] = useState<Record<number, string>>({});
+  const [savingStockId, setSavingStockId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -87,6 +91,42 @@ export const AdminDashboardPage = () => {
       setMessage(error instanceof ApiError ? error.message : "Unable to save game.");
     }
   };
+
+  const getStockDraft = (game: Game) => stockDrafts[game.id] ?? String(game.stock);
+
+  const saveStock = async (game: Game) => {
+    const draft = getStockDraft(game).trim();
+    const nextStock = Number(draft);
+
+    if (draft === "" || !Number.isSafeInteger(nextStock) || nextStock < 0) {
+      setMessage(`Stock for ${game.title} must be a whole number of 0 or more.`);
+      return;
+    }
+
+    setSavingStockId(game.id);
+
+    try {
+      const response = await apiRequest<{ message: string; game: Game }>(`/games/${game.id}/stock`, {
+        method: "PATCH",
+        body: JSON.stringify({ stock: nextStock }),
+      });
+      setGames((current) =>
+        current.map((item) => (item.id === game.id ? { ...item, stock: response.game.stock } : item))
+      );
+      setStockDrafts((current) => {
+        const { [game.id]: _removed, ...rest } = current;
+        return rest;
+      });
+      setMessage(response.message);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "Unable to update stock.");
+    } finally {
+      setSavingStockId(null);
+    }
+  };
+
+  const outOfStockCount = games.filter((game) => game.stock < 1).length;
+  const lowStockCount = games.filter((game) => game.stock > 0 && game.stock <= LOW_STOCK_THRESHOLD).length;
 
   const deleteGame = async (gameId: number) => {
     if (!window.confirm("Delete this game from the catalog? This action cannot be undone.")) {
@@ -270,12 +310,17 @@ export const AdminDashboardPage = () => {
               onSubmit={submitGame}
               onCancel={() => setSelectedGame(null)}
               showDiscountField
+              showStockField
             />
 
             <div className="panel">
               <div className="section-header">
                 <h3>Game catalog</h3>
-                <span className="muted">{games.length} game(s)</span>
+                <span className="muted">
+                  {games.length} game(s)
+                  {outOfStockCount > 0 && <span className="stock-out"> · {outOfStockCount} out of stock</span>}
+                  {lowStockCount > 0 && <span className="stock-low"> · {lowStockCount} low stock</span>}
+                </span>
               </div>
 
               <div className="table-wrap">
@@ -286,6 +331,7 @@ export const AdminDashboardPage = () => {
                       <th>Genre</th>
                       <th>Developer</th>
                       <th>Price</th>
+                      <th>Stock</th>
                       <th>Discount</th>
                       <th>Release</th>
                       <th></th>
@@ -306,6 +352,40 @@ export const AdminDashboardPage = () => {
                           ) : (
                             `$${game.price.toFixed(2)}`
                           )}
+                        </td>
+                        <td>
+                          <form
+                            className="stock-editor"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              saveStock(game);
+                            }}
+                          >
+                            <input
+                              type="number"
+                              min={0}
+                              step={1}
+                              aria-label={`Stock for ${game.title}`}
+                              value={getStockDraft(game)}
+                              onChange={(event) =>
+                                setStockDrafts((current) => ({ ...current, [game.id]: event.target.value }))
+                              }
+                            />
+                            <button
+                              type="submit"
+                              className="button button-secondary"
+                              disabled={
+                                savingStockId === game.id || getStockDraft(game) === String(game.stock)
+                              }
+                            >
+                              {savingStockId === game.id ? "Saving..." : "Save"}
+                            </button>
+                          </form>
+                          {game.stock < 1 ? (
+                            <div className="stock-out stock-note">Out of stock</div>
+                          ) : game.stock <= LOW_STOCK_THRESHOLD ? (
+                            <div className="stock-low stock-note">Low stock</div>
+                          ) : null}
                         </td>
                         <td>{game.discountPercent ? `${game.discountPercent}%` : "-"}</td>
                         <td>{new Date(game.releaseDate).toLocaleDateString()}</td>

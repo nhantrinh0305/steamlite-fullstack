@@ -16,6 +16,7 @@ export type Game = {
   title: string;
   description: string;
   price: number;
+  stock: number;
   basePrice?: number;
   discountPercent?: number;
   finalPrice?: number;
@@ -194,6 +195,7 @@ export type GamePayload = {
   title: string;
   description: string;
   price: number;
+  stock?: number;
   discountPercent?: number;
   genre?: string;
   coverImageUrl?: string;

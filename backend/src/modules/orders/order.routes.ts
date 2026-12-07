@@ -75,6 +75,11 @@ const getCheckoutContext = async (userId: number, role: Role) => {
     );
   }
 
+  const outOfStockItem = cart.items.find((item) => item.game.stock < 1);
+  if (outOfStockItem) {
+    throw new AppError(409, `${outOfStockItem.game.title} is out of stock.`);
+  }
+
   const normalizedItems = cart.items.map((item) => {
     const pricing = calculateDiscountedPrice(item.game.price, item.game.discountPercent || 0);
 
@@ -201,6 +206,26 @@ orderRouter.post(
     const confirmationCode = generateConfirmationCode();
 
     const order = await prisma.$transaction(async (transaction) => {
+      for (const item of checkoutContext.normalizedItems) {
+        const stockUpdate = await transaction.game.updateMany({
+          where: {
+            id: item.gameId,
+            stock: {
+              gte: item.quantity,
+            },
+          },
+          data: {
+            stock: {
+              decrement: item.quantity,
+            },
+          },
+        });
+
+        if (stockUpdate.count !== 1) {
+          throw new AppError(409, `${item.game.title} is out of stock.`);
+        }
+      }
+
       const createdOrder = await transaction.order.create({
         data: {
           userId: req.user!.id,

@@ -14,6 +14,7 @@ export const serializeGame = (game: any) => {
     title: game.title,
     description: game.description,
     price: game.price,
+    stock: game.stock,
     basePrice: pricing.basePrice,
     discountPercent: pricing.discountPercent,
     finalPrice: pricing.finalPrice,
