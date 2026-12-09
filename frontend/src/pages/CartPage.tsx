@@ -4,6 +4,7 @@ import { apiRequest, ApiError } from "../api/client";
 import { Cart, CheckoutPreview, CheckoutResult } from "../types";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { QRCodePayment } from "../components/QRCodePayment";
 
 type CheckoutStep = 1 | 2 | 3;
 
@@ -18,11 +19,11 @@ const paymentMethodMeta: Record<string, { label: string; hint: string }> = {
   },
   MOMO: {
     label: "MoMo",
-    hint: "Enter the wallet phone number that will confirm the payment.",
+    hint: "Enter the wallet phone number and scan/enter the QR payment code.",
   },
   BANK_TRANSFER: {
     label: "Bank transfer",
-    hint: "Use account holder and bank name for the transfer record.",
+    hint: "Use account holder, bank name, and QR verification code for the transfer.",
   },
 };
 
@@ -36,6 +37,7 @@ export const CartPage = () => {
   const [paymentMethod, setPaymentMethod] = useState("CREDIT_CARD");
   const [step, setStep] = useState<CheckoutStep>(1);
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [paymentDetails, setPaymentDetails] = useState({
     cardholderName: "",
     cardNumber: "",
@@ -62,6 +64,7 @@ export const CartPage = () => {
       setPreview(previewResponse);
       setStep(1);
       setAcceptTerms(false);
+      setShowQrModal(false);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Unable to load cart.");
     } finally {
@@ -147,12 +150,12 @@ export const CartPage = () => {
     }
 
     if (paymentMethod === "MOMO") {
-      return paymentDetails.phone ? `MoMo (${paymentDetails.phone})` : "MoMo wallet";
+      return paymentDetails.phone ? `MoMo QR (${paymentDetails.phone})` : "MoMo wallet";
     }
 
     if (paymentMethod === "BANK_TRANSFER") {
       return paymentDetails.bankName
-        ? `Bank transfer via ${paymentDetails.bankName}`
+        ? `Bank transfer QR via ${paymentDetails.bankName}`
         : "Bank transfer";
     }
 
@@ -195,6 +198,31 @@ export const CartPage = () => {
     }
   };
 
+  const handleCompletePurchaseClick = () => {
+    if (!preview) {
+      setMessage("Refresh your cart before checking out.");
+      return;
+    }
+
+    if (paymentValidationMessage) {
+      setMessage(paymentValidationMessage);
+      return;
+    }
+
+    if (!acceptTerms) {
+      setMessage("Please confirm the digital purchase notice before completing checkout.");
+      return;
+    }
+
+    if (paymentMethod === "MOMO" || paymentMethod === "BANK_TRANSFER") {
+      setMessage("");
+      setShowQrModal(true);
+      return;
+    }
+
+    checkout();
+  };
+
   const handleContinueToPayment = () => {
     if (!preview) {
       setMessage("Refresh the checkout preview before continuing.");
@@ -222,6 +250,8 @@ export const CartPage = () => {
       </div>
     );
   }
+
+  const totalAmount = preview?.cart.totalAmount ?? cart?.totalAmount ?? 0;
 
   return (
     <div className="stack-gap">
@@ -518,7 +548,7 @@ export const CartPage = () => {
                     </div>
                     <div className="checkout-confirm-card">
                       <strong>Total</strong>
-                      <span>${preview?.cart.totalAmount.toFixed(2) || cart.totalAmount.toFixed(2)}</span>
+                      <span>${totalAmount.toFixed(2)}</span>
                     </div>
                   </div>
 
@@ -538,7 +568,12 @@ export const CartPage = () => {
                     <button className="button button-secondary" type="button" onClick={() => setStep(2)}>
                       Back
                     </button>
-                    <button className="button button-primary" onClick={checkout} disabled={processing}>
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      onClick={handleCompletePurchaseClick}
+                      disabled={processing}
+                    >
                       {processing ? "Processing payment..." : "Complete purchase"}
                     </button>
                   </div>
@@ -554,7 +589,7 @@ export const CartPage = () => {
               </div>
               <div className="summary-row">
                 <span>Total amount</span>
-                <strong>${(preview?.cart.totalAmount || cart.totalAmount).toFixed(2)}</strong>
+                <strong>${totalAmount.toFixed(2)}</strong>
               </div>
               <div className="summary-row">
                 <span>Receipt email</span>
@@ -571,6 +606,23 @@ export const CartPage = () => {
           </div>
         )}
       </section>
+
+      <QRCodePayment
+        isOpen={showQrModal}
+        paymentMethod={paymentMethod}
+        totalAmount={totalAmount}
+        paymentDetails={{
+          phone: paymentDetails.phone,
+          bankName: paymentDetails.bankName,
+          accountName: paymentDetails.accountName,
+        }}
+        processing={processing}
+        onClose={() => setShowQrModal(false)}
+        onConfirmSuccess={() => {
+          setShowQrModal(false);
+          checkout();
+        }}
+      />
     </div>
   );
 };
