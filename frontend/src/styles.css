@@ -1653,3 +1653,36 @@ select {
   gap: 8px;
   align-items: center;
 }
+
+/* ===== Site footer (admin contact) â€” paste at the END of styles.css ===== */
+.site-footer {
+  border-top: 1px solid var(--border-color);
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.site-footer-inner {
+  width: min(1240px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 18px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 28px;
+  color: #cbd5e1;
+  font-size: 0.95rem;
+}
+
+.site-footer-inner strong {
+  color: #eef2ff;
+}
+
+.site-footer-inner a {
+  color: var(--accent-color);
+}
+
+.site-footer-inner a:hover {
+  text-decoration: underline;
+}
