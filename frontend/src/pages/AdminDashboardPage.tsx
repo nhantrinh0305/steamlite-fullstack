@@ -520,6 +520,7 @@ export const AdminDashboardPage = () => {
                       <tr key={entry.id}>
                         <td>
                           <strong>{entry.username}</strong>
+                          {entry.fullName && <div className="user-full-name">{entry.fullName}</div>}
                           <div className="muted">{entry.email}</div>
                         </td>
                         <td>{entry.role}</td>

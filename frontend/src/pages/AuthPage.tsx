@@ -15,6 +15,7 @@ export const AuthPage = () => {
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState<Mode>("login");
   const [form, setForm] = useState({
+    fullName: "",
     username: "",
     email: "",
     password: "",
@@ -25,6 +26,7 @@ export const AuthPage = () => {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("error");
   const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string;
     username?: string;
     email?: string;
     password?: string;
@@ -36,6 +38,7 @@ export const AuthPage = () => {
     () => (mode === "login" ? "Sign in with email" : "Create your SteamLite account"),
     [mode]
   );
+  const showFullNameError = mode === "register" && Boolean(fieldErrors.fullName);
   const showUsernameError = mode === "register" && Boolean(fieldErrors.username);
   const showEmailError = Boolean(fieldErrors.email);
   const showPasswordError = mode === "register" && Boolean(fieldErrors.password);
@@ -68,6 +71,11 @@ export const AuthPage = () => {
 
   const validateRegisterFields = () => {
     const nextErrors: typeof fieldErrors = {};
+
+    const fullName = form.fullName.trim();
+    if (!fullName || fullName.length > 100) {
+      nextErrors.fullName = "Enter your full name (up to 100 characters).";
+    }
 
     if (form.username.trim().length < 3 || form.username.trim().length > 32) {
       nextErrors.username = "Username must be between 3 and 32 characters.";
@@ -108,7 +116,13 @@ export const AuthPage = () => {
           return;
         }
 
-        const response = await register(form.username, form.email, form.password, form.marketingEmails);
+        const response = await register({
+          fullName: form.fullName.trim(),
+          username: form.username,
+          email: form.email,
+          password: form.password,
+          marketingEmails: form.marketingEmails,
+        });
         navigate(
           `/auth/verify-code?email=${encodeURIComponent(response.email)}${
             response.verificationPreviewCode
@@ -128,6 +142,10 @@ export const AuthPage = () => {
       if (mode === "register") {
         const nextErrors: typeof fieldErrors = {};
         const normalizedError = errorMessage.toLowerCase();
+
+        if (normalizedError.includes("full name")) {
+          nextErrors.fullName = errorMessage;
+        }
 
         if (normalizedError.includes("username")) {
           nextErrors.username = errorMessage;
@@ -211,6 +229,32 @@ export const AuthPage = () => {
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
+          {mode === "register" && (
+            <label>
+              Full name
+              <input
+                name="fullName"
+                autoComplete="name"
+                className={showFullNameError ? "field-input field-input-error" : "field-input"}
+                value={form.fullName}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, fullName: event.target.value }));
+                  setFieldErrors((current) => ({ ...current, fullName: undefined }));
+                }}
+                placeholder="Enter your full name"
+                maxLength={100}
+                required
+                aria-invalid={showFullNameError}
+                aria-describedby={showFullNameError ? "full-name-error" : undefined}
+              />
+              {showFullNameError && (
+                <small id="full-name-error" className="field-hint field-hint-error">
+                  {fieldErrors.fullName}
+                </small>
+              )}
+            </label>
+          )}
+
           {mode === "register" && (
             <label>
               Username

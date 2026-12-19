@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { AssistantWidget } from "./AssistantWidget";
@@ -20,13 +20,13 @@ export const Layout = () => {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand-block">
-          <img src="/logo.png" alt="SteamLite Logo" className="brand-mark-img" />
+        <Link to="/" className="brand-block" aria-label="SteamLite home">
+          <img src="/logo.png" alt="" className="brand-mark-img" />
           <div>
             <h1>SteamLite</h1>
             <p>Game marketplace for gamers by gamers</p>
           </div>
-        </div>
+        </Link>
 
         <nav className="nav">
           <NavLink to="/" className={navClass}>

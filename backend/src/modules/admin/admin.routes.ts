@@ -205,6 +205,7 @@ adminRouter.get(
       users: users.map((user) => ({
         id: user.id,
         username: user.username,
+        fullName: user.fullName,
         email: user.email,
         role: user.role,
         isBanned: user.isBanned,
@@ -509,6 +510,7 @@ adminRouter.delete(
         where: { id: userId },
         data: {
           isBanned: false,
+          fullName: null,
           deletedAt: new Date(),
           deletedReason:
             String(req.body?.reason || "Deleted by admin.").trim() || "Deleted by admin.",

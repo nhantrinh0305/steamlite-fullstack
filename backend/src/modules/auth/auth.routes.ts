@@ -87,12 +87,17 @@ authRouter.post(
   "/register",
   registerRateLimit,
   asyncHandler(async (req, res) => {
-    const { username, email, password, marketingEmails } = req.body;
+    const { username, fullName, email, password, marketingEmails } = req.body;
+    const trimmedFullName = typeof fullName === "string" ? fullName.trim() : "";
     const resolvedUsername = normalizeDisplayName(username);
     const normalizedEmail = normalizeEmail(email);
 
     if (!resolvedUsername || !email || !password) {
       throw new AppError(400, "Username, email and password are required.");
+    }
+
+    if (!trimmedFullName || trimmedFullName.length > 100) {
+      throw new AppError(400, "Full name must be between 1 and 100 characters.");
     }
 
     if (!isValidDisplayName(resolvedUsername)) {
@@ -186,6 +191,7 @@ authRouter.post(
       },
       update: {
         username: resolvedUsername,
+        fullName: trimmedFullName,
         passwordHash,
         marketingEmails: Boolean(marketingEmails),
         verificationCodeHash,
@@ -195,6 +201,7 @@ authRouter.post(
       },
       create: {
         username: resolvedUsername,
+        fullName: trimmedFullName,
         email: normalizedEmail,
         passwordHash,
         marketingEmails: Boolean(marketingEmails),
@@ -304,6 +311,7 @@ authRouter.post(
       const createdUser = await transaction.user.create({
         data: {
           username: pendingRegistration.username,
+          fullName: pendingRegistration.fullName,
           email: pendingRegistration.email,
           password: pendingRegistration.passwordHash,
           marketingEmails: pendingRegistration.marketingEmails,

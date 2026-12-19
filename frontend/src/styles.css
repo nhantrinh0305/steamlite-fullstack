@@ -126,6 +126,7 @@ textarea {
 
 .brand-block {
   display: flex;
+  justify-self: start;
   align-items: center;
   gap: 14px;
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -133,6 +134,12 @@ textarea {
 
 .brand-block:hover {
   transform: translateY(-2px);
+}
+
+.brand-block:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 4px;
+  border-radius: 12px;
 }
 
 .brand-block h1 {
@@ -1248,6 +1255,10 @@ textarea {
   padding: 1.1rem 0.85rem;
   background: rgba(2, 6, 23, 0.4);
   vertical-align: middle;
+}
+
+.user-full-name {
+  overflow-wrap: anywhere;
 }
 
 .data-table tr td:first-child { border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
