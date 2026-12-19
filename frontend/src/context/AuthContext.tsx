@@ -9,17 +9,20 @@ import {
 import { apiRequest } from "../api/client";
 import { User } from "../types";
 
+type RegistrationPayload = {
+  fullName: string;
+  username: string;
+  email: string;
+  password: string;
+  marketingEmails: boolean;
+};
+
 type AuthContextType = {
   user: User | null;
   loading: boolean;
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    username: string,
-    email: string,
-    password: string,
-    marketingEmails: boolean
-  ) => Promise<{
+  register: (payload: RegistrationPayload) => Promise<{
     message: string;
     email: string;
     emailDelivery?: {
@@ -85,12 +88,7 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     persistAuth(response.token, response.user);
   };
 
-  const register = async (
-    username: string,
-    email: string,
-    password: string,
-    marketingEmails: boolean
-  ) => {
+  const register = async (payload: RegistrationPayload) => {
     return apiRequest<{
       message: string;
       email: string;
@@ -103,7 +101,7 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       verificationPreviewCode?: string;
     }>("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ username, email, password, marketingEmails }),
+      body: JSON.stringify(payload),
     });
   };
 

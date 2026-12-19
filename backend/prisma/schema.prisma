@@ -11,6 +11,7 @@ datasource db {
 model User {
   id         Int        @id @default(autoincrement()) @map("UserID")
   username   String     @unique
+  fullName   String?
   email      String     @unique
   password   String
   role       String     @default("CUSTOMER")
@@ -34,6 +35,7 @@ model User {
 model PendingRegistration {
   id                   Int      @id @default(autoincrement()) @map("PendingRegistrationID")
   username             String   @unique
+  fullName             String?
   email                String   @unique
   passwordHash         String
   marketingEmails      Boolean  @default(false)

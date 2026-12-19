@@ -168,6 +168,7 @@ export type AdminOverview = {
 export type AdminUser = {
   id: number;
   username: string;
+  fullName: string | null;
   email: string;
   role: Role;
   isBanned: boolean;
