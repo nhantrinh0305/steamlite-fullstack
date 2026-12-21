@@ -91,7 +91,7 @@ After running the seed:
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `admin@steamlite.local` | `Admin123!` |
+| Admin | `admin@steamlite.local` | `Admin@12345` |
 | Customer | `user@steamlite.local` | `User123!` |
 | Developer | `dev@steamlite.local` | `Dev123!` |
 
