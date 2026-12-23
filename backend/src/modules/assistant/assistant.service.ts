@@ -2,7 +2,10 @@ import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";
 import { Role } from "../../types/domain";
 import { AppError } from "../../utils/appError";
-import { calculateRevenueSplit, PLATFORM_COMMISSION_RATE } from "../../utils/revenue";
+import { calculateDiscountedPrice } from "../../utils/pricing";
+import { getReviewModerationReasons } from "../../utils/reviewModeration";
+import { PLATFORM_COMMISSION_RATE } from "../../utils/revenue";
+import { getSalesSummary } from "../developer/sales";
 
 type AssistantUser = {
   id: number;
@@ -184,7 +187,7 @@ const pickMentionedGame = <T extends { title: string }>(games: T[], message: str
   );
 };
 
-const pickRelevantGames = (games: CatalogGame[], message: string, limit: number) => {
+const pickRelevantGames = <T extends CatalogGame>(games: T[], message: string, limit: number) => {
   const budget = parseBudget(message);
 
   return games
@@ -282,6 +285,7 @@ const buildRoleScopeInstructions = (role: Role) => {
 
   return [
     "CUSTOMER scope: catalog browsing, recommendations, ratings, reviews, wishlist, cart, owned library, and purchase help.",
+    "Use the complete personal lists below. For wishlist purchase suggestions, choose only wishlisted games that are in stock and not owned. Use finalPrice for budgets. If none qualify, explain why.",
     "Do not answer platform finance, developer business strategy, moderation, user management, or admin-only operational questions for customers.",
   ].join("\n");
 };
@@ -303,6 +307,7 @@ const buildInstructions = ({
     "If the user goes off topic, politely refuse and briefly mention the SteamLite topics you can help with.",
     buildRoleScopeInstructions(role),
     "Treat the STEAMLITE_APP_CONTEXT block as your primary factual source of truth. Do not invent titles, prices, reviews, users, orders, bans, discounts, or moderation events that are missing from the context.",
+    "For sales and earnings use the supplied completed sales totals. Catalog prices and review counts can differ from actual sales.",
     "Never invent admin pages, discount settings screens, campaign tables, or workflow steps that are not explicitly supported by the context.",
     "For strategy or analysis questions, ground the answer in the current data. Mention the concrete titles, metrics, or patterns from context that support your recommendation.",
     "If the user asks for a review summary, rewrite the mood and recurring player opinions in your own words. Do not paste raw comments unless the user explicitly asks for direct quotes.",
@@ -415,7 +420,7 @@ const buildCustomerContext = async ({
   user: AssistantUser;
   message: string;
 }) => {
-  const [games, ownedItems, wishlistItems] = await Promise.all([
+  const [catalog, ownedItems, wishlistItems, cartItems] = await Promise.all([
     prisma.game.findMany({
       include: {
         developer: {
@@ -454,31 +459,53 @@ const buildCustomerContext = async ({
         gameId: true,
       },
     }),
+    prisma.cartItem.findMany({
+      where: { cart: { userId: user.id } },
+      select: { gameId: true },
+    }),
   ]);
 
   const ownedGameIds = new Set(ownedItems.map((item) => item.gameId));
   const wishlistGameIds = new Set(wishlistItems.map((item) => item.gameId));
-  const mentionedGame = pickMentionedGame(games, message) as CatalogGame | null;
+  const cartGameIds = new Set(cartItems.map((item) => item.gameId));
+  const games: (CatalogGame & { stock: number } & ReturnType<typeof calculateDiscountedPrice>)[] = catalog.map((game) => {
+    const pricing = calculateDiscountedPrice(game.price, game.discountPercent);
+    return { ...game, ...pricing, price: pricing.finalPrice };
+  });
+  const mentionedGame = pickMentionedGame(games, message);
   const candidateGames = pickRelevantGames(games, message, mentionedGame ? 8 : 10);
+  const wishlist = games.filter((game) => wishlistGameIds.has(game.id));
+  const library = games.filter((game) => ownedGameIds.has(game.id));
+  const cart = games.filter((game) => cartGameIds.has(game.id));
+  const titles = (items: typeof games) => items.map((game) => game.title).join(", ") || "empty";
+  // All lists reference the same catalog objects, so overlapping titles need only one detail row.
+  const selected = new Set([...wishlist, ...library, ...cart, ...candidateGames]);
+  if (mentionedGame) selected.add(mentionedGame);
   const budget = parseBudget(message);
 
   return [
     `Customer username: ${user.username}`,
     `Budget mention: ${budget === null ? "none" : formatCurrency(budget)}`,
     `Focused game from the question: ${mentionedGame?.title || "none"}`,
-    `Owned game ids: ${[...ownedGameIds].join(", ") || "none"}`,
-    `Wishlist game ids: ${[...wishlistGameIds].join(", ") || "none"}`,
-    "Best matching catalog slice:",
-    ...candidateGames.map((game) =>
-      [
+    `Wishlist (${wishlist.length}): ${titles(wishlist)}`,
+    `Library (${library.length}): ${titles(library)}`,
+    `Cart (${cart.length}): ${titles(cart)}`,
+    `Cart total: ${formatCurrency(cart.reduce((sum, game) => sum + game.finalPrice, 0))}`,
+    `Best catalog matches: ${titles(candidateGames)}`,
+    "Game details:",
+    ...Array.from(selected, (game) => {
+      const breakdown = ratingBreakdown(game.reviews);
+      return [
         formatCatalogGame({
           game,
           owned: ownedGameIds.has(game.id),
           wishlisted: wishlistGameIds.has(game.id),
         }),
-        `  reviewBreakdown=positive:${ratingBreakdown(game.reviews).positive}, mixed:${ratingBreakdown(game.reviews).mixed}, negative:${ratingBreakdown(game.reviews).negative}`,
-      ].join(" | ")
-    ),
+        `inCart=${cartGameIds.has(game.id)} | stock=${game.stock}`,
+        `basePrice=${formatCurrency(game.basePrice)} | discount=${game.discountPercent}% | finalPrice=${formatCurrency(game.finalPrice)}`,
+        `reviewBreakdown=positive:${breakdown.positive}, mixed:${breakdown.mixed}, negative:${breakdown.negative}`,
+      ].join(" | ");
+    }),
     mentionedGame
       ? [
           `Focused game deep dive: ${mentionedGame.title}`,
@@ -489,6 +516,11 @@ const buildCustomerContext = async ({
         ].join("\n")
       : "Focused game deep dive: none",
   ].join("\n");
+};
+
+const formatInventory = (game: { price: number; stock: number; discountPercent: number }) => {
+  const { basePrice, discountPercent, finalPrice } = calculateDiscountedPrice(game.price, game.discountPercent);
+  return `stock=${game.stock} | basePrice=${formatCurrency(basePrice)} | discount=${discountPercent}% | finalPrice=${formatCurrency(finalPrice)}`;
 };
 
 const buildDeveloperContext = async ({
@@ -515,7 +547,6 @@ const buildDeveloperContext = async ({
               createdAt: "desc",
             },
           },
-          orderItems: true,
         },
         orderBy: {
           updatedAt: "desc",
@@ -528,6 +559,7 @@ const buildDeveloperContext = async ({
     throw new AppError(404, "This account does not have a developer profile yet.");
   }
 
+  const sales = await getSalesSummary(developer.games.map((game) => game.id));
   const comparableCatalog = await prisma.game.findMany({
     where: {
       NOT: {
@@ -561,14 +593,14 @@ const buildDeveloperContext = async ({
     `Developer company: ${developer.company}`,
     `Platform commission rate: ${Math.round(PLATFORM_COMMISSION_RATE * 100)}%`,
     `Focused game from the question: ${focusedGame?.title || "none"}`,
+    `Completed sales: unitsSold=${sales.totalSalesCount} | grossRevenue=${formatCurrency(sales.grossRevenue)} | platformFee=${formatCurrency(sales.platformRevenue)} | developerRevenue=${formatCurrency(sales.developerRevenue)}`,
     "Portfolio snapshot:",
     ...developer.games.map((game) => {
       const rating = average(game.reviews.map((review) => review.rating));
-      const unitsSold = game.orderItems.reduce((total, item) => total + item.quantity, 0);
-      const revenueSplit = calculateRevenueSplit(game.price * unitsSold);
+      const { unitsSold, grossRevenue, developerRevenue } = sales.salesByGame[game.id];
 
-      return `- ${game.title} | genre=${game.genre || "Uncategorized"} | price=${formatCurrency(game.price)} | averageRating=${rating}/5 | reviewCount=${game.reviews.length} | unitsSold=${unitsSold} | developerRevenue=${formatCurrency(
-        revenueSplit.developerRevenue
+      return `- ${game.title} | genre=${game.genre || "Uncategorized"} | ${formatInventory(game)} | averageRating=${rating}/5 | reviewCount=${game.reviews.length} | unitsSold=${unitsSold} | grossRevenue=${formatCurrency(grossRevenue)} | developerRevenue=${formatCurrency(
+        developerRevenue
       )} | positiveReviews=${ratingBreakdown(game.reviews).positive} | mixedReviews=${ratingBreakdown(game.reviews).mixed} | negativeReviews=${ratingBreakdown(game.reviews).negative} | description=${truncate(game.description, 260)}`;
     }),
     focusedGame
@@ -634,7 +666,6 @@ const buildAdminContext = async ({ message }: { message: string }) => {
       orderBy: {
         createdAt: "desc",
       },
-      take: mentionsModeration ? 200 : 50,
     }),
     prisma.order.findMany({
       where: {
@@ -668,77 +699,52 @@ const buildAdminContext = async ({ message }: { message: string }) => {
       take: mentionsRevenue ? 25 : 12,
     }),
     prisma.game.findMany({
-      include: {
-        reviews: true,
-        developer: {
-          select: {
-            company: true,
-          },
-        },
+      select: {
+        id: true,
+        title: true,
+        genre: true,
+        price: true,
+        stock: true,
+        discountPercent: true,
+        releaseDate: true,
+        reviews: { select: { rating: true } },
+        developer: { select: { company: true } },
         orderItems: {
-          include: {
-            order: {
-              select: {
-                status: true,
-                orderDate: true,
-              },
-            },
-          },
+          where: { order: { status: "COMPLETED", orderDate: { gte: new Date(Date.now() - 30 * DAY_IN_MS) } } },
+          select: { quantity: true },
         },
-        _count: {
-          select: {
-            wishlistItems: true,
-            orderItems: true,
-          },
-        },
+        _count: { select: { wishlistItems: true } },
       },
-      orderBy: {
-        updatedAt: "desc",
-      },
-      take: 20,
+      orderBy: { updatedAt: "desc" },
     }),
   ]);
 
-  const grossRevenue = completedOrders.reduce((sum, order) => sum + order.totalAmount, 0);
-  const overallRevenueSplit = calculateRevenueSplit(grossRevenue);
-  const developerRevenueTotals = completedOrders
-    .flatMap((order) => order.items)
-    .reduce((map, item) => {
-      const company = item.game.developer?.company || "Independent";
-      const current = map.get(company) || 0;
-      map.set(company, current + calculateRevenueSplit(item.game.price * item.quantity).developerRevenue);
-      return map;
-    }, new Map<string, number>());
+  const overallRevenueSplit = await getSalesSummary(games.map((game) => game.id));
+  const developerRevenueTotals = new Map<string, number>();
+  for (const game of games) {
+    const { unitsSold, developerRevenue } = overallRevenueSplit.salesByGame[game.id];
+    if (!unitsSold) continue;
+    const company = game.developer?.company || "Independent";
+    developerRevenueTotals.set(company, (developerRevenueTotals.get(company) || 0) + developerRevenue);
+  }
 
   const sortedDeveloperRevenue = [...developerRevenueTotals.entries()].sort((left, right) => right[1] - left[1]);
   
-  const toxicKeywords = ["trash", "garbage", "idiot", "stupid", "scam", "liar", "hate", "fraud", "kill", "toxic"];
-  const negativeKeywords = ["bad", "boring", "weak", "bug", "broken", "grindy", "slow", "overpriced", "confusing", "repetitive", "unfinished"];
-
-  const scoredReviews = reviews.map(r => {
-    const content = (r.comment || "").toLowerCase();
-    let score = 0;
-    if (toxicKeywords.some(kw => content.includes(kw))) score += 10;
-    if (negativeKeywords.some(kw => content.includes(kw))) score += 2;
-    if (r.rating <= 2) score += 5;
-    if (r.rating <= 2 && !r.comment) score += 8;
-    return { review: r, score };
-  });
-
-  const prioritizedReviews = scoredReviews
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 40)
-    .map(entry => entry.review);
-
-  const focusedReviewPool = mentionsModeration || !mentionsRevenue ? prioritizedReviews : ([] as AdminReview[]);
-  const now = Date.now();
+  const bannedUsers = users.filter((user) => user.isBanned && !user.deletedAt);
+  const moderation = reviews.map((review: AdminReview) => ({
+    review,
+    reasons: getReviewModerationReasons(review),
+  }));
+  const flagged = moderation.filter((entry) => entry.reasons.length > 0);
+  // Only the supplemental sample is capped, never the dashboard's flagged reviews.
+  const sample = mentionsModeration || !mentionsRevenue
+    ? moderation.filter((entry) => !entry.reasons.length)
+        .sort((a, b) => a.review.rating - b.review.rating)
+        .slice(0, Math.max(0, 40 - flagged.length))
+    : [];
   const gamePerformance = games.map((game) => {
-    const completedOrderItems = game.orderItems.filter((item) => item.order.status === "COMPLETED");
-    const unitsSold = completedOrderItems.reduce((sum, item) => sum + item.quantity, 0);
-    const last30DaysUnits = completedOrderItems
-      .filter((item) => now - item.order.orderDate.getTime() <= 30 * DAY_IN_MS)
-      .reduce((sum, item) => sum + item.quantity, 0);
-    const grossRevenue = Number(completedOrderItems.reduce((sum, item) => sum + item.quantity * game.price, 0).toFixed(2));
+    const { unitsSold, grossRevenue } = overallRevenueSplit.salesByGame[game.id];
+    const last30DaysUnits = game.orderItems.reduce((sum, item) => sum + item.quantity, 0);
     const ratings = ratingBreakdown(game.reviews);
     const avgRating = average(game.reviews.map((review) => review.rating));
     const ageDays = daysSince(game.releaseDate);
@@ -801,7 +807,11 @@ const buildAdminContext = async ({ message }: { message: string }) => {
     .slice(0, 6);
 
   return [
-    `Admin counts: activeUsers=${users.filter((entry) => !entry.deletedAt).length} | bannedUsers=${users.filter((entry) => entry.isBanned && !entry.deletedAt).length} | deletedUsers=${users.filter((entry) => entry.deletedAt).length}`,
+    `Admin counts: activeUsers=${users.filter((entry) => !entry.deletedAt).length} | bannedUsers=${bannedUsers.length} | deletedUsers=${users.filter((entry) => entry.deletedAt).length}`,
+    "All currently banned accounts:",
+    ...bannedUsers.map((user) => `- userId=${user.id} | username=${user.username} | role=${user.role}`),
+    "Current inventory and pricing for all games (stock=0 means out of stock):",
+    ...games.map((game) => `- ${game.title} | ${formatInventory(game)}`),
     `Revenue split: gross=${formatCurrency(overallRevenueSplit.grossRevenue)} | platform=${formatCurrency(
       overallRevenueSplit.platformRevenue
     )} | developers=${formatCurrency(overallRevenueSplit.developerRevenue)} | commissionPercent=${Math.round(
@@ -819,19 +829,17 @@ const buildAdminContext = async ({ message }: { message: string }) => {
           ),
         ].join("\n")
       : "Users snapshot: omitted",
-    focusedReviewPool.length
-      ? [
-          "Review moderation feed:",
-          ...focusedReviewPool.map(
-            (review) =>
-              `- reviewId=${review.id} | gameId=${review.game.id} | date=${formatDate(review.createdAt)} | user=${review.user.username} | role=${review.user.role} | banned=${review.user.isBanned} | deleted=${Boolean(
-                review.user.deletedAt
-              )} | game=${review.game.title} | developer=${review.game.developer?.company || "Independent"} | rating=${
-                review.rating
-              }/5 | comment=${truncate(review.comment, 260)}`
-          ),
-        ].join("\n")
-      : "Review moderation feed: omitted",
+    `All flagged reviews (${flagged.length}) and unflagged sample (${sample.length}). Only hostile language flags indicate toxicity. Flags require human review.`,
+    "reviewId | gameId | game | developer | user | role | account status | date | rating | flags | comment",
+    ...[...flagged, ...sample].map(({ review, reasons }) =>
+      [
+        review.id, review.game.id, review.game.title, review.game.developer?.company || "Independent",
+        review.user.username, review.user.role,
+        review.user.deletedAt ? "deleted" : review.user.isBanned ? "banned" : "active",
+        formatDate(review.createdAt), review.rating, reasons.join(", ") || "unflagged",
+        truncate(review.comment, 260),
+      ].join(" | ")
+    ),
     mentionsRevenue || (!mentionsUsers && !mentionsModeration)
       ? [
           "Recent completed orders:",
@@ -848,7 +856,7 @@ const buildAdminContext = async ({ message }: { message: string }) => {
         ].join("\n")
       : "Recent completed orders: omitted",
     "Recent game metrics:",
-    ...gamePerformance.map(
+    ...gamePerformance.slice(0, 20).map(
       (game) =>
         `- ${game.title} | developer=${game.developer} | genre=${game.genre} | price=${formatCurrency(game.price)} | averageRating=${game.avgRating}/5 | reviewCount=${game.reviewCount} | positive=${game.ratings.positive} | mixed=${game.ratings.mixed} | negative=${game.ratings.negative} | wishlists=${game.wishlistCount} | unitsSold=${game.unitsSold} | unitsSoldLast30d=${game.last30DaysUnits} | grossRevenue=${formatCurrency(game.grossRevenue)} | ageDays=${game.ageDays} | wishlistPressure=${game.wishlistPressure} | flags=${game.flags.join(",") || "none"}`
     ),

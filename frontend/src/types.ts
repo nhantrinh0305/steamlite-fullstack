@@ -244,6 +244,11 @@ export type CheckoutResult = {
 };
 
 export type DeveloperOverview = {
+  salesByGame: Record<number, {
+    unitsSold: number;
+    grossRevenue: number;
+    developerRevenue: number;
+  }>;
   gamesCount: number;
   totalSalesCount: number;
   grossRevenue: number;

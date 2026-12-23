@@ -1588,6 +1588,7 @@ select {
 .management-layout {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 32px;
 }
 

@@ -6,7 +6,7 @@ import { requireAuth, requireRole } from "../../middlewares/auth";
 import { serializeOrder } from "../../utils/serializers";
 import { ROLES } from "../../types/domain";
 import { gameWithRelationsInclude } from "../games/game.shared";
-import { calculateRevenueSplit } from "../../utils/revenue";
+import { PLATFORM_COMMISSION_RATE } from "../../utils/revenue";
 import { getReviewModerationReasons } from "../../utils/reviewModeration";
 
 export const adminRouter = Router();
@@ -78,6 +78,8 @@ adminRouter.get(
         prisma.order.aggregate({
           _sum: {
             totalAmount: true,
+            platformRevenue: true,
+            developerRevenue: true,
           },
           where: {
             status: "COMPLETED",
@@ -128,7 +130,7 @@ adminRouter.get(
           },
         }),
       ]);
-    const revenueSplit = calculateRevenueSplit(orderTotals._sum.totalAmount || 0);
+    const grossRevenue = Number((orderTotals._sum.totalAmount ?? 0).toFixed(2));
 
     const allFlaggedReviews = reviews
       .map((review) => ({
@@ -146,11 +148,11 @@ adminRouter.get(
         deletedUsersCount,
         gamesCount,
         ordersCount,
-        revenue: orderTotals._sum.totalAmount || 0,
-        grossRevenue: revenueSplit.grossRevenue,
-        platformRevenue: revenueSplit.platformRevenue,
-        developerRevenue: revenueSplit.developerRevenue,
-        commissionRate: revenueSplit.commissionRate,
+        revenue: grossRevenue,
+        grossRevenue,
+        platformRevenue: Number((orderTotals._sum.platformRevenue ?? 0).toFixed(2)),
+        developerRevenue: Number((orderTotals._sum.developerRevenue ?? 0).toFixed(2)),
+        commissionRate: PLATFORM_COMMISSION_RATE,
         flaggedReviewCount: allFlaggedReviews.length,
         flaggedReviews: allFlaggedReviews.slice(0, 100).map((entry) => ({
           id: entry.review.id,

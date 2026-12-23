@@ -163,6 +163,8 @@ export const DeveloperGamesPage = () => {
                     <th>Discount</th>
                     <th>Release</th>
                     <th>Reviews</th>
+                    <th>Units Sold</th>
+                    <th>Earnings</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -184,6 +186,8 @@ export const DeveloperGamesPage = () => {
                       <td>{game.discountPercent ? `${game.discountPercent}% by admin` : "-"}</td>
                       <td>{new Date(game.releaseDate).toLocaleDateString()}</td>
                       <td>{game.reviewCount || 0}</td>
+                      <td>{overview?.salesByGame[game.id]?.unitsSold ?? 0}</td>
+                      <td>${(overview?.salesByGame[game.id]?.developerRevenue ?? 0).toFixed(2)}</td>
                       <td className="actions-inline">
                         <button
                           className="button button-secondary"

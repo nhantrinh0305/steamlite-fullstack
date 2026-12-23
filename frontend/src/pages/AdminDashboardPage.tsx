@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const LOW_STOCK_THRESHOLD = 5;
+const RECENT_ORDER_LIMIT = 6;
 
 export const AdminDashboardPage = () => {
   const { user: currentUser } = useAuth();
@@ -26,11 +27,16 @@ export const AdminDashboardPage = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [games, setGames] = useState<Game[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [showAllOrders, setShowAllOrders] = useState(false);
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
   const [stockDrafts, setStockDrafts] = useState<Record<number, string>>({});
   const [savingStockId, setSavingStockId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
+
+  const hasMoreOrders = orders.length > RECENT_ORDER_LIMIT;
+  const ordersExpanded = hasMoreOrders && showAllOrders;
+  const visibleOrders = ordersExpanded ? orders : orders.slice(0, RECENT_ORDER_LIMIT);
 
   const loadData = async (resetMessage = true) => {
     setLoading(true);
@@ -571,7 +577,7 @@ export const AdminDashboardPage = () => {
             <div className="section-header">
               <div>
                 <span className="eyebrow">Analytics</span>
-                <h2>Revenue and recent orders</h2>
+                <h2>Revenue and orders</h2>
               </div>
             </div>
             <p className="muted">
@@ -582,12 +588,14 @@ export const AdminDashboardPage = () => {
 
           <section className="panel">
             <div className="section-header">
-              <h3>Recent orders</h3>
-              <span className="muted">{orders.length} total order(s)</span>
+              <h3>{ordersExpanded ? "All orders" : "Recent orders"}</h3>
+              <span className="muted">
+                {orders.length} total {orders.length === 1 ? "order" : "orders"}
+              </span>
             </div>
 
-            <div className="stack-gap">
-              {orders.slice(0, 6).map((order) => (
+            <div className="stack-gap" id="admin-order-list">
+              {visibleOrders.map((order) => (
                 <article key={order.id} className="order-item-row">
                   <div>
                     <strong>
@@ -600,6 +608,17 @@ export const AdminDashboardPage = () => {
                   <div className="price-tag">${order.totalAmount.toFixed(2)}</div>
                 </article>
               ))}
+              {hasMoreOrders && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-expanded={ordersExpanded}
+                  aria-controls="admin-order-list"
+                  onClick={() => setShowAllOrders((expanded) => !expanded)}
+                >
+                  {ordersExpanded ? "Show less" : "View all orders"}
+                </button>
+              )}
             </div>
           </section>
         </>
